@@ -931,3 +931,8 @@ check that the worker and WASM wiring is intact.
 MIT. Cornerstone3D is MIT, maintained by the Open Health Imaging Foundation.
 
 **Not a medical device.** Nothing here is cleared for clinical use.
+
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for release history and notes.
+
