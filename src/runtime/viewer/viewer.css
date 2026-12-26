@@ -38,6 +38,7 @@
   }
 
   .study-header,
+  .study-actions,
   .action,
   .patient,
   .workspace,
@@ -53,6 +54,16 @@
     padding: 8px;
     gap: 13px;
     flex-wrap: wrap;
+  }
+  /* Keep the actions on the physical left in both writing directions. */
+  .study-header:dir(ltr) {
+    flex-direction: row-reverse;
+  }
+  .study-actions {
+    margin-right: auto;
+    gap: inherit;
+    flex-wrap: wrap;
+    justify-content: left;
   }
   .action {
     justify-content: center;
@@ -71,7 +82,7 @@
     font-size: 18px;
   }
   .patient {
-    margin-inline-end: auto;
+    margin-left: auto;
     padding: 4px 10px 4px 23px;
     gap: 14px;
     min-height: 38px;

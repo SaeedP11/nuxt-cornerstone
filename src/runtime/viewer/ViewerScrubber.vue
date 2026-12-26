@@ -80,7 +80,7 @@ const settings = ref(false);
     >
       <i :class="playing ? 'pi pi-pause' : buffering ? 'pi pi-spin pi-spinner' : 'pi pi-play'" />
     </button>
-    <button :aria-label="t('app.settings')" @click="settings = true">
+    <button data-tour="viewer-cine" :aria-label="t('app.settings')" @click="settings = true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
         <path d="M2 8 12 2l10 6-10 6zM2 12l10 6 10-6M2 16l10 6 10-6" />
       </svg>

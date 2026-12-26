@@ -72,7 +72,7 @@ function submit() {
     <component
       :is="hideSettings ? 'div' : 'button'"
       v-if="!hideSettings || patient || source"
-      class="patient"
+      class="patient" data-tour="viewer-patient"
       v-bind="hideSettings ? {} : { type: 'button', 'aria-label': t('app.settings'), onClick: () => settings = true }"
     >
       <i class="pi pi-user" />
@@ -84,8 +84,10 @@ function submit() {
       </template>
       <strong v-else>{{ source || t('app.settings') }}</strong>
     </component>
-    <button class="action" :disabled="busy" @click="pacs = true"><i class="pi pi-server" />{{ t('app.pacs') }}</button>
-    <button class="action" :disabled="busy" @click="picker?.click()"><i class="pi pi-upload" />{{ t('app.upload') }}</button>
+    <div class="study-actions">
+      <button data-tour="viewer-pacs" class="action" :disabled="busy" @click="pacs = true"><i class="pi pi-server" />{{ t('app.pacs') }}</button>
+      <button data-tour="viewer-upload" class="action" :disabled="busy" @click="picker?.click()"><i class="pi pi-upload" />{{ t('app.upload') }}</button>
+    </div>
     <input ref="picker" hidden multiple type="file" @change="onPick" >
     <input
       ref="reportPicker"

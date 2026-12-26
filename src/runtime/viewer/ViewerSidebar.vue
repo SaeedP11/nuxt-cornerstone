@@ -37,9 +37,9 @@ watch(
 
 <template>
   <aside class="series-panel">
-    <div class="tabs">
+    <div class="tabs" data-tour="viewer-series">
       <button :aria-pressed="!report" @click="report = false">{{ t('app.series.heading') }}</button>
-      <button :aria-pressed="report" @click="report = true">{{ t('app.report') }}</button>
+      <button data-tour="viewer-report" :aria-pressed="report" @click="report = true">{{ t('app.report') }}</button>
     </div>
     <div v-if="report" class="grid gap-3 overflow-auto text-xs">
       <slot />

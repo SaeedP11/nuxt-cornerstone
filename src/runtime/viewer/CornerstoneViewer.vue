@@ -264,6 +264,7 @@ useViewerShortcuts(
       <section class="viewer">
         <ViewerToolRail
           v-if="imageIds.length && !current?.preview"
+          data-tour="viewer-tools"
           :active-tool="activeTool"
           :sidebar="sidebar"
           :comparing="comparing"
@@ -296,6 +297,7 @@ useViewerShortcuts(
           v-if="imageIds.length && !current?.preview"
           v-model:frame-rate="cine.frameRate.value"
           v-model:loop="cine.loop.value"
+          data-tour="viewer-playback"
           :image-index="imageIndex"
           :max-index="maxIndex"
           :count="imageIds.length"
@@ -313,7 +315,7 @@ useViewerShortcuts(
         />
       </section>
     </div>
-    <ViewerModalities :series="series" :active-series-uid="activeSeriesUid" @select="selectSeries" />
+    <ViewerModalities data-tour="viewer-types" :series="series" :active-series-uid="activeSeriesUid" @select="selectSeries" />
     <ViewerShortcutsDialog v-model:visible="helpVisible" />
   </div>
 </template>

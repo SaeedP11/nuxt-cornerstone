@@ -81,6 +81,7 @@ function confirmAll() {
     <button
       v-for="tool in primary"
       :key="tool.className"
+      :data-tour="tool.className === 'LengthTool' ? 'viewer-measure' : undefined"
       :title="tooltipFor(tool)"
       :aria-pressed="activeTool === tool.className"
       @click="emit('update:activeTool', tool.className)"
@@ -106,8 +107,8 @@ function confirmAll() {
       </svg>
       {{ tool.className === 'RectangleROITool' ? 'ROI' : t(tool.key) }}
     </button>
-    <button class="wide" :aria-pressed="comparing" @click="emit('compare')"><i class="pi pi-pause" />{{ t('app.compare') }}</button>
-    <button class="wide" @click="menu = true"><i class="pi pi-th-large" />{{ t('app.layout') }}</button>
+    <button data-tour="viewer-compare" class="wide" :aria-pressed="comparing" @click="emit('compare')"><i class="pi pi-pause" />{{ t('app.compare') }}</button>
+    <button data-tour="viewer-layout" class="wide" @click="menu = true"><i class="pi pi-th-large" />{{ t('app.layout') }}</button>
     <Dialog v-model:visible="menu" modal dismissable-mask :header="t('app.layout')">
       <div class="grid gap-3">
         <Button

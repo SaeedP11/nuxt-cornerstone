@@ -81,7 +81,7 @@ function onDrop(event: DragEvent) {
       @image-index-change="emit('update:imageIndex', $event)"
     />
 
-    <p v-else class="m-auto max-w-prose px-4 text-center text-[var(--light)]">
+    <p v-else data-tour="viewer-empty" class="m-auto max-w-prose px-4 text-center text-[var(--light)]">
       {{ t('app.empty') }}
     </p>
     <CornerstoneViewport
