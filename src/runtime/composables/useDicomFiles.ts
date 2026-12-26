@@ -1,3 +1,5 @@
+import { imageFormat, imageTypes, type ImageFormat } from '../image-format'
+import { modalityName, seriesName } from '../i18n/series'
 import { ensureCornerstone } from '../cornerstone'
 import { clearInstanceIndex, imageIdForSopInstanceUid, registerInstance } from '../dicom-instances'
 import { t } from '../i18n'
@@ -21,6 +23,7 @@ export interface AddFilesOptions {
 }
 
 export interface AddZipOptions extends AddFilesOptions {
+  includeImages?: boolean
   /**
    * `'series'` (default) splits the archive by SeriesInstanceUID (0020,000E),
    * because a study ZIP normally holds several series and stacking a sagittal
@@ -46,8 +49,19 @@ export interface ZipProgress {
   total: number
 }
 
+// Group common aliases for display without rewriting the source DICOM tags.
+export function modalityKey(value: string | null): string {
+  const code = value?.trim().toUpperCase() ?? ''
+  if (code === 'MRI') return 'MR'
+  if (code === 'PET') return 'PT'
+  return code
+}
+
 /** One series' worth of images, ready to hand to a viewport. */
 export interface DicomSeries {
+  preview?: Blob
+  format?: ImageFormat
+  patientId?: string | null
   /** SeriesInstanceUID (0020,000E), or a path-derived id when the tag is absent. */
   seriesInstanceUid: string
   /** SeriesNumber (0020,0011). */
@@ -73,11 +87,13 @@ export interface AddZipResult {
 
 /** See {@link useDicomFiles.indexUrls}. */
 export interface IndexUrlsOptions {
+  includeImages?: boolean
   /** Files fetched at once. Default: `6`. */
   concurrency?: number
 }
 
 export interface IndexUrlsResult {
+  series: DicomSeries[]
   /** Files whose SOPInstanceUID was read and recorded. */
   indexed: number
   /** URLs that could not be fetched, or were not readable DICOM. */
@@ -85,6 +101,8 @@ export interface IndexUrlsResult {
 }
 
 interface DicomHeader {
+  studyInstanceUid: string | null
+  patientId: string | null
   instanceNumber: number | null
   sopInstanceUid: string | null
   seriesInstanceUid: string | null
@@ -95,13 +113,23 @@ interface DicomHeader {
 
 /** An added file with everything the sorter and grouper need. */
 interface IndexedImage {
+  preview?: Blob
+  format?: ImageFormat
   /** Filename, or full archive path — whatever the fallback sort should use. */
   name: string
   imageId: string
   header: DicomHeader | null
 }
 
+let previewId = 0
+
+function raster(name: string, file: Blob, format: ImageFormat): IndexedImage {
+  return { name, header: null, imageId: `preview:${++previewId}`, format, preview: file.slice(0, file.size, imageTypes[format]) }
+}
+
 const TAG = {
+  studyInstanceUid: 'x0020000d',
+  patientId: 'x00100020',
   sopInstanceUid: 'x00080018',
   modality: 'x00080060',
   seriesDescription: 'x0008103e',
@@ -178,7 +206,7 @@ export function useDicomFiles() {
     const data = await toBytes(input)
 
     onProgress?.({ phase: 'extracting', done: 0, total: 0 })
-    const { entries, skipped } = await unzipDicom(data, { maxBytes })
+    const { entries, skipped } = await unzipDicom(data, { maxBytes, includeImages: options.includeImages })
 
     if (entries.length === 0) {
       return { series: [], imageIds: [], skipped }
@@ -186,11 +214,12 @@ export function useDicomFiles() {
 
     const { dicomImageLoader } = await ensureCornerstone()
 
-    const indexed: IndexedImage[] = entries.map(entry => ({
-      name: entry.path,
-      imageId: dicomImageLoader.wadouri.fileManager.add(toFile(entry)),
-      header: null,
-    }))
+    const indexed: IndexedImage[] = entries.map((entry) => {
+      const file = toFile(entry)
+      const format = options.includeImages && imageFormat(entry.bytes)
+      if (format) return raster(entry.path, file, format)
+      return { name: entry.path, imageId: dicomImageLoader.wadouri.fileManager.add(file), header: null }
+    })
 
     // Grouping needs SeriesInstanceUID, so headers are read whenever grouping
     // is on, regardless of the sort mode.
@@ -244,6 +273,7 @@ export function useDicomFiles() {
   async function indexUrls(urls: string[], options: IndexUrlsOptions = {}): Promise<IndexUrlsResult> {
     const { concurrency = 6 } = options
     const failed: string[] = []
+    const images: IndexedImage[] = []
     let indexed = 0
 
     // A small pool rather than one fetch per slice at once: a 500-slice study
@@ -252,8 +282,16 @@ export function useDicomFiles() {
     let next = 0
     async function worker(): Promise<void> {
       while (next < urls.length) {
-        const url = urls[next++]!
-        const uid = await readUrlHeader(url)
+        const index = next++
+        const url = urls[index]!
+        const result = await readUrlHeader(url.replace(/^wadouri:/, ''), options.includeImages)
+        if (result && 'imageId' in result) {
+          images[index] = result
+          continue
+        }
+        const header = result
+        images[index] = { name: String(index), imageId: toImageId(url), header }
+        const uid = header?.sopInstanceUid
         if (uid) {
           registerInstance(uid, toImageId(url))
           indexed += 1
@@ -266,7 +304,20 @@ export function useDicomFiles() {
       Array.from({ length: Math.min(concurrency, urls.length) }, () => worker()),
     )
 
-    return { indexed, failed }
+    return { indexed, failed, series: orderedSeries(images) }
+  }
+
+  async function addFileSeries(files: File[]): Promise<DicomSeries[]> {
+    const images: IndexedImage[] = []
+    const { dicomImageLoader } = await ensureCornerstone()
+    for (const file of files) {
+      const name = file.webkitRelativePath || file.name
+      const format = imageFormat(new Uint8Array(await file.slice(0, 132).arrayBuffer()))
+      if (format) images.push(raster(name, file, format))
+      else images.push({ name, imageId: dicomImageLoader.wadouri.fileManager.add(file), header: await readFileHeader(file) })
+    }
+    indexInstances(images)
+    return orderedSeries(images)
   }
 
   /** Drop every registered file. imageIds handed out earlier stop resolving. */
@@ -276,7 +327,7 @@ export function useDicomFiles() {
     clearInstanceIndex()
   }
 
-  return { addFiles, addZip, toImageId, indexUrls, purge, imageIdForSopInstanceUid }
+  return { addFileSeries, addFiles, addZip, toImageId, indexUrls, purge, imageIdForSopInstanceUid }
 }
 
 /**
@@ -325,7 +376,7 @@ async function indexHeaders(
   onProgress?.({ phase: 'indexing', done: 0, total })
 
   for (let i = 0; i < total; i++) {
-    indexed[i]!.header = parseHeader(dicomParser, entries[i]!.bytes)
+    if (!indexed[i]!.preview) indexed[i]!.header = parseHeader(dicomParser, entries[i]!.bytes)
 
     if ((i + 1) % INDEX_CHUNK === 0 || i + 1 === total) {
       onProgress?.({ phase: 'indexing', done: i + 1, total })
@@ -363,6 +414,13 @@ function sortImages(images: IndexedImage[], mode: 'instanceNumber' | 'name'): vo
   })
 }
 
+function orderedSeries(images: IndexedImage[]): DicomSeries[] {
+  return Array.from(groupBySeries(images), ([key, group]) => {
+    sortImages(group, 'instanceNumber')
+    return toSeries(key, group)
+  }).sort(compareSeries)
+}
+
 /**
  * Group by SeriesInstanceUID, falling back to the containing directory.
  *
@@ -373,12 +431,24 @@ function sortImages(images: IndexedImage[], mode: 'instanceNumber' | 'name'): vo
 function groupBySeries(images: IndexedImage[]): Map<string, IndexedImage[]> {
   const groups = new Map<string, IndexedImage[]>()
   for (const image of images) {
-    const key = image.header?.seriesInstanceUid ?? directoryOf(image.name)
+    const h = image.header
+    const folder = directoryOf(image.name)
+    const fallback = folder || h?.seriesNumber != null
+      ? JSON.stringify([folder, h?.seriesNumber])
+      : image.imageId
+    const base = image.preview ? image.imageId : h?.seriesInstanceUid ?? fallback
+    // Keep malformed exports with a reused UID apart across modalities and patients.
+    const key = JSON.stringify([base, h?.studyInstanceUid, h?.modality, h?.patientId])
     const group = groups.get(key)
     if (group) group.push(image)
     else groups.set(key, [image])
   }
-  return groups
+  const result = new Map<string, IndexedImage[]>()
+  for (const group of groups.values()) {
+    const uid = group[0]!.header?.seriesInstanceUid
+    result.set(uid && !result.has(uid) ? uid : group[0]!.imageId, group)
+  }
+  return result
 }
 
 function directoryOf(path: string): string {
@@ -395,22 +465,21 @@ function toSeries(key: string, images: IndexedImage[]): DicomSeries {
   const description = header?.seriesDescription ?? null
   const modality = header?.modality ?? null
 
-  const name = description
-    ?? (key && !header?.seriesInstanceUid ? key : null)
-    ?? (seriesNumber !== null
-      ? t('series.numbered', { number: seriesNumber })
-      : t('series.unnamed'))
-
-  const details = [modality, t('series.images', { count })]
-    .filter(Boolean)
-    .join(t('list.separator'))
+  const displayName = description ?? (directoryOf(images[0]!.name) || null)
 
   return {
-    seriesInstanceUid: header?.seriesInstanceUid ?? key,
+    preview: images[0]?.preview,
+    format: images[0]?.format,
+    patientId: header?.patientId ?? null,
+    seriesInstanceUid: key || header?.seriesInstanceUid || images[0]!.imageId,
     seriesNumber,
     description,
     modality,
-    label: t('series.label', { name, details }),
+    get label() {
+      const name = this.format ? images[0]!.name : seriesName(displayName, seriesNumber)
+      const details = [this.format ?? modalityName(modality), t('series.images', { count })].filter(Boolean).join(t('list.separator'))
+      return t('series.label', { name, details })
+    },
     imageIds: images.map(image => image.imageId),
   }
 }
@@ -450,7 +519,7 @@ async function readFileHeader(file: File): Promise<DicomHeader | null> {
  * head; one that ignores it sends the whole file, which parses just as well,
  * so no second request is needed either way.
  */
-async function readUrlHeader(url: string): Promise<string | null> {
+async function readUrlHeader(url: string, includeImages = false): Promise<DicomHeader | IndexedImage | null> {
   try {
     const response = await fetch(url, {
       headers: { Range: `bytes=0-${HEADER_PROBE_BYTES - 1}` },
@@ -459,7 +528,14 @@ async function readUrlHeader(url: string): Promise<string | null> {
 
     const dicomParser = await loadDicomParser()
     const bytes = new Uint8Array(await response.arrayBuffer())
-    return parseHeader(dicomParser, bytes)?.sopInstanceUid ?? null
+    const format = includeImages && imageFormat(bytes)
+    if (format) {
+      const full = response.status === 206 ? await fetch(url) : response
+      if (!full.ok) return null
+      const blob = full === response ? new Blob([bytes]) : await full.blob()
+      return raster(url.split(/[?#]/)[0]!.split('/').pop() || format, blob, format)
+    }
+    return parseHeader(dicomParser, bytes)
   }
   catch {
     // Offline, blocked by CORS, or not DICOM. The caller reports the URL.
@@ -473,6 +549,8 @@ function parseHeader(dicomParser: DicomParser, bytes: Uint8Array): DicomHeader |
     return {
       instanceNumber: intOrNull(dataSet.intString(TAG.instanceNumber)),
       sopInstanceUid: textOrNull(dataSet.string(TAG.sopInstanceUid)),
+      studyInstanceUid: textOrNull(dataSet.string(TAG.studyInstanceUid)),
+      patientId: textOrNull(dataSet.string(TAG.patientId)),
       seriesInstanceUid: textOrNull(dataSet.string(TAG.seriesInstanceUid)),
       seriesNumber: intOrNull(dataSet.intString(TAG.seriesNumber)),
       seriesDescription: textOrNull(dataSet.string(TAG.seriesDescription)),

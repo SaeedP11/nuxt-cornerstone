@@ -28,3 +28,5 @@
   font-family: Vazirmatn, Vazir, Sahel, "IRANSans", "Noto Sans Arabic", Tahoma,
     ui-sans-serif, system-ui, sans-serif;
 }
+
+@source "../../../src/runtime";

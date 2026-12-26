@@ -1,7 +1,8 @@
+import { zipSignature } from '../image-format'
 import { computed, ref, shallowRef } from 'vue'
 import { t } from '../i18n'
 import { useCornerstone } from './useCornerstone'
-import { useDicomFiles } from './useDicomFiles'
+import { modalityKey, useDicomFiles } from './useDicomFiles'
 import { guardDicomFiles } from './useDicomGuard'
 import type { DicomSeries, ZipProgress } from './useDicomFiles'
 import type { RejectedFile } from './useDicomGuard'
@@ -38,14 +39,7 @@ export type Problem =
   | { message: string }
 
 export interface OpenUrlsOptions {
-  /**
-   * Read each image's headers after the stack is on screen. Default: `true`.
-   *
-   * A `wadouri:` imageId is built without reading the file, so nothing would
-   * know these slices' SOPInstanceUIDs and an annotation report could never be
-   * matched to them. Indexing afterwards keeps the images showing straight
-   * away and does not block them.
-   */
+  /** Set false only for an already ordered, single-series stack. */
   index?: boolean
   /**
    * A caption for {@link useDicomStudy.sourceLabel} in place of the built-in
@@ -70,9 +64,9 @@ export interface OpenUrlsOptions {
  * trap the README describes for the locale. Call this once, high up, and pass
  * what each component needs down as props.
  */
-export function useDicomStudy() {
+export function useDicomStudy({ includeImages = false } = {}) {
   const { ready, error: initError } = useCornerstone()
-  const { addFiles, addZip, toImageId, indexUrls, purge } = useDicomFiles()
+  const { addFileSeries, addZip, toImageId, indexUrls, purge } = useDicomFiles()
 
   const imageIds = ref<string[]>([])
   const imageIndex = ref(0)
@@ -83,10 +77,15 @@ export function useDicomStudy() {
   /** Set by `openUrls({ label })`, and cleared by every other source. */
   const sourceLabelOverride = shallowRef<(() => string) | null>(null)
 
-  // ZIP state. `series` stays empty for every other source, which is what a
-  // series browser keys off.
+  // Every indexed source shares the same series selection and navigation.
   const series = shallowRef<DicomSeries[]>([])
   const activeSeriesUid = ref<string | null>(null)
+  const activeSeries = computed(() => series.value.find(item => item.seriesInstanceUid === activeSeriesUid.value))
+  const modalitySeries = computed(() => {
+    if (!activeSeries.value) return []
+    const key = modalityKey(activeSeries.value.format ?? activeSeries.value.modality)
+    return series.value.filter(item => modalityKey(item.format ?? item.modality) === key)
+  })
   const progress = ref<ZipProgress | null>(null)
 
   /** What the guard turned away on the last open, for the notice below. */
@@ -165,33 +164,39 @@ export function useDicomStudy() {
     return Math.round((value.done / value.total) * 100)
   })
 
-  /**
-   * Show a stack that is already served over HTTP, in the order given.
-   *
-   * This is the path for a study that comes from an application's own server
-   * or a PACS proxy rather than from the user's disk. Nothing is fetched here:
-   * each URL becomes a `wadouri:` imageId, and the viewport loads a slice when
-   * it shows it.
-   */
-  function openUrls(urls: string[], options: OpenUrlsOptions = {}) {
+  async function openUrls(urls: string[], options: OpenUrlsOptions = {}) {
+    if (busy.value) return
     if (!urls.length) {
       problem.value = { key: 'study.error.noUrls' }
       return
     }
-
+    busy.value = true
     problem.value = null
     rejected.value = []
-    resetSeries()
-    imageIndex.value = 0
-    imageIds.value = urls.map(toImageId)
-    source.value = { kind: 'urls', count: urls.length }
-    sourceLabelOverride.value = options.label ?? null
-
-    if (options.index !== false) indexUrls(urls)
+    try {
+      if (options.index === false) {
+        resetSeries()
+        imageIndex.value = 0
+        imageIds.value = urls.map(toImageId)
+      }
+      else {
+        const result = await indexUrls(urls, { includeImages })
+        series.value = result.series
+        selectSeries(result.series[0]!.seriesInstanceUid)
+      }
+      source.value = { kind: 'urls', count: urls.length }
+      sourceLabelOverride.value = options.label ?? null
+    }
+    catch (error) {
+      problem.value = { message: String(error) }
+    }
+    finally {
+      busy.value = false
+    }
   }
 
   async function openFiles(files: File[] | FileList | null) {
-    if (!files) return
+    if (busy.value || !files) return
     const list = Array.from(files)
     if (!list.length) return
 
@@ -200,7 +205,7 @@ export function useDicomStudy() {
     rejected.value = []
     sourceLabelOverride.value = null
     try {
-      const guard = await guardDicomFiles(list)
+      const guard = await guardDicomFiles(list, includeImages)
       rejected.value = guard.rejected
 
       // Nothing survived: say so rather than clearing the viewport, so a
@@ -210,11 +215,9 @@ export function useDicomStudy() {
         return
       }
 
-      const ids = await addFiles(guard.accepted)
-      resetSeries()
-      imageIndex.value = 0
-      imageIds.value = ids
-      source.value = { kind: 'files', count: ids.length, skipped: guard.rejected.length }
+      series.value = await addFileSeries(guard.accepted)
+      selectSeries(series.value[0]!.seriesInstanceUid)
+      source.value = { kind: 'files', count: guard.accepted.length, skipped: guard.rejected.length }
     }
     catch (caught) {
       problem.value = { message: caught instanceof Error ? caught.message : String(caught) }
@@ -225,6 +228,7 @@ export function useDicomStudy() {
   }
 
   async function openZip(file: File) {
+    if (busy.value) return
     busy.value = true
     problem.value = null
     progress.value = null
@@ -234,6 +238,7 @@ export function useDicomStudy() {
     rejected.value = []
     try {
       const result = await addZip(file, {
+        includeImages,
         onProgress: value => (progress.value = value),
       })
 
@@ -278,23 +283,14 @@ export function useDicomStudy() {
     activeSeriesUid.value = null
   }
 
-  function isZip(file: File): boolean {
-    return /\.zip$/i.test(file.name) || /zip/.test(file.type)
-  }
-
-  /**
-   * One way in for everything the user hands over, whether picked from a
-   * dialog or dropped on the viewport.
-   *
-   * An archive is unpacked; anything else goes through the plain file path,
-   * where the guard vets it. Choosing a ZIP alongside loose files is
-   * ambiguous, so the archive wins and the rest is ignored.
-   */
-  function openAny(files: File[]) {
-    if (!files.length) return
-    const archive = files.find(isZip)
-    if (archive) openZip(archive)
-    else openFiles(files)
+  async function openAny(input: File[] | FileList | null) {
+    if (!input?.length || busy.value) return
+    const files = Array.from(input)
+    for (const file of files) {
+      const bytes = new Uint8Array(await file.slice(0, 4).arrayBuffer())
+      if (zipSignature(bytes)) return openZip(file)
+    }
+    return openFiles(files)
   }
 
   /** Move `delta` images through the stack, stopping at either end. */
@@ -303,19 +299,21 @@ export function useDicomStudy() {
     imageIndex.value = Math.min(maxIndex.value, Math.max(0, imageIndex.value + delta))
   }
 
-  /** Move `delta` series through the archive, stopping at either end. */
-  function stepSeries(delta: number) {
-    if (series.value.length < 2) return
-    const current = series.value.findIndex(
+  /** Move `delta` series through the study, stopping at either end. */
+  function stepSeries(delta: number, entries = series.value) {
+    if (entries.length < 2) return
+    const current = entries.findIndex(
       entry => entry.seriesInstanceUid === activeSeriesUid.value,
     )
-    const next = Math.min(series.value.length - 1, Math.max(0, current + delta))
+    if (current < 0) return
+    const next = Math.min(entries.length - 1, Math.max(0, current + delta))
     if (next === current) return
-    selectSeries(series.value[next]!.seriesInstanceUid)
+    selectSeries(entries[next]!.seriesInstanceUid)
   }
 
   /** Forget the stack and release everything it registered. */
   async function clear() {
+    if (busy.value) return
     imageIds.value = []
     imageIndex.value = 0
     source.value = null
@@ -341,6 +339,8 @@ export function useDicomStudy() {
     problemText,
     series,
     activeSeriesUid,
+    activeSeries,
+    modalitySeries,
     progress,
     progressLabel,
     progressValue,

@@ -1,3 +1,4 @@
+import { imageFormat } from './image-format'
 import { formatBytes, t } from './i18n'
 import type { Unzipped, UnzipFileInfo } from 'fflate'
 
@@ -53,6 +54,7 @@ export interface UnzipDicomResult {
 export const DEFAULT_MAX_BYTES = 2 * 1024 ** 3
 
 export interface UnzipDicomOptions {
+  includeImages?: boolean
   /** Ceiling on total uncompressed bytes. Default: 2 GiB. */
   maxBytes?: number
 }
@@ -251,7 +253,7 @@ function loadDicomParser(): Promise<DicomParser> {
  *
  * Filtering happens in two passes. The cheap one runs inside fflate's `filter`
  * hook, which sees each member's name and uncompressed size *before* it is
- * inflated, so housekeeping files and obvious non-DICOM never cost anything.
+ * inflated, so housekeeping files can be skipped and the size limit enforced.
  * The second pass looks at the actual bytes, because a file's name tells you
  * very little about whether it is DICOM.
  */
@@ -270,7 +272,7 @@ export async function unzipDicom(
     if (file.name.endsWith('/')) return false
 
     const nameReason = nonDicomNameReason(file.name)
-    if (nameReason) {
+    if (nameReason === 'metadata') {
       skipped.push({ path: file.name, reason: nameReason })
       return false
     }
@@ -303,7 +305,7 @@ export async function unzipDicom(
       skipped.push({ path, reason: 'empty' })
       continue
     }
-    if (!await isDicomContent(bytes)) {
+    if (!(options.includeImages && imageFormat(bytes)) && !await isDicomContent(bytes)) {
       skipped.push({ path, reason: 'not-dicom' })
       continue
     }

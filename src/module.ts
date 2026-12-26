@@ -12,10 +12,12 @@ import {
   useLogger,
 } from '@nuxt/kit'
 import { defu } from 'defu'
+import { messages as viewerMessages } from './runtime/viewer/messages'
+import { CORNERSTONE_TOOLS } from './runtime/viewer/tools'
 import { DEFAULT_TOOLS } from './runtime/types'
 import type { CornerstoneModuleOptions } from './runtime/types'
 
-export type ModuleOptions = CornerstoneModuleOptions
+export type ModuleOptions = CornerstoneModuleOptions & { viewer?: boolean }
 
 export type {
   CornerstoneI18nOptions,
@@ -151,6 +153,18 @@ export default defineNuxtModule<ModuleOptions>({
   async setup(options, nuxt) {
     const logger = useLogger(MODULE_NAME)
     const { resolve } = createResolver(import.meta.url)
+
+    if (options.viewer) {
+      options.i18n = defu(options.i18n, { messages: viewerMessages })
+      if (options.tools?.register !== false) {
+        options.tools = { ...options.tools, register: [...new Set([...(options.tools?.register ?? DEFAULT_TOOLS), ...CORNERSTONE_TOOLS.map(tool => tool.className)])] }
+      }
+      addComponent({
+        name: `${options.prefix}Viewer`,
+        filePath: resolve('./runtime/viewer/CornerstoneViewer.vue'),
+        mode: 'client',
+      })
+    }
 
     await assertPeerDependencies(nuxt.options.rootDir, logger)
 

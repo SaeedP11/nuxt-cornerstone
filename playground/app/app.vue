@@ -17,10 +17,11 @@ const fontLinks = computed(() =>
     : [],
 )
 
-// A viewer is read in a darkened room; the demo is dark-only.
+const route = useRoute()
+const theme = computed(() => route.query.theme === 'dark' ? 'dark' : '')
 useHead({
   htmlAttrs: {
-    class: 'dark',
+    class: theme,
     // Refs are passed through rather than unwrapped, so switching locale
     // updates <html lang dir> without a reload.
     lang: locale,

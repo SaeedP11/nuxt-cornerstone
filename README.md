@@ -431,6 +431,21 @@ returns, plus `report`: `{ boxes, format, findings, filtered, malformed, seriesI
 files served over HTTP, call `indexUrls()` before drawing — `toImageId()` builds an imageId without
 reading the file, so nothing would know its SOPInstanceUID.
 
+## Ready-made study viewer
+
+Enable `cornerstone: { viewer: true }` in Nuxt and render `<CornerstoneViewer />`.
+The viewer uses PrimeVue 4, PrimeIcons and Tailwind utilities. Include
+`nuxt-cornerstone/dist/runtime` in Tailwind source detection. The surrounding
+application supplies surface, foreground, outline and primary colors through
+its theme variables. PrimeVue tokens provide defaults. Set `--viewer-height`
+on the component to account for application navigation.
+
+The viewer emits `patient-change` with the selected series' DICOM Patient ID or
+`null`. Resolve the identifier through your authorized API and pass a
+`patient` object with `name`, optional `code`, numeric `age` and optional
+`sex` (`male` or `female`). Clear stale results when the identifier changes.
+The viewer exposes `openFiles`, `openUrls` and `clear` through a template ref.
+
 ## Building a viewer
 
 The composables above are the primitives. Assembling them into something a
@@ -480,16 +495,25 @@ useViewerShortcuts({
 </template>
 ```
 
-**`useDicomStudy()`** → `{ ready, imageIds, imageIndex, maxIndex, series, activeSeriesUid, source,
+**`useDicomStudy()`** → `{ ready, imageIds, imageIndex, maxIndex, series, activeSeriesUid, activeSeries, modalitySeries, source,
 sourceLabel, busy, progress, progressLabel, progressValue, problemText, rejectedText, openAny,
 openFiles, openZip, openUrls, selectSeries, step, stepSeries, clear, setProblem }`.
 
-Everything about the stack on screen. `openAny(files)` is the one way in for a picked or dropped
+The viewer always shows its catalog of image types. Loaded series enable their matching cards.
+Drag either strip to scroll. The horizontal strip also responds to the mouse wheel and hovering near either edge. Reduced-motion mode disables edge scrolling. Catalog illustrations are synthetic and are replaced by actual series thumbnails when loaded.
+The sidebar lists only `modalitySeries`. The built-in viewer opts into `useDicomStudy({ includeImages: true })`
+for browser previews of PNG, JPEG, GIF, WebP, BMP and AVIF files. These are grouped by format and
+shown without DICOM measurement tools. A filename or container does not establish a clinical modality.
+Selecting a card switches to the first series of that modality. Missing modality codes have their
+own card. Page Up and Page Down use `stepSeries(delta, modalitySeries.value)` to stay within the
+selected modality. Calling `stepSeries(delta)` without a list navigates the entire study.
+
+`openAny(files)` is the one way in for a picked or dropped
 selection: an archive is unpacked and anything else is vetted file by file, on content rather than
 on the name, so a PNG renamed `.dcm` is turned away here with its name attached instead of failing
 later at render with an error that points at the viewport. `openUrls(urls)` is the path for a study
-served by your own backend; it reads each file's headers afterwards so an annotation report can find
-the slices. The `*Label` and `*Text` members are computed, already translated, and re-render on a
+served by your own backend. Await it to index headers and select the first series. Set
+`index: false` only for an already ordered single series. The `*Label` and `*Text` members are computed, already translated, and re-render on a
 locale switch — they hold data rather than a finished string for exactly that reason.
 
 **`useStackCine(imageIds, imageIndex)`** → `{ playing, canPlay, frameRate, loop, preparing,

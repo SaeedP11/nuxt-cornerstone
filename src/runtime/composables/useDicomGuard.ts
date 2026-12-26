@@ -1,3 +1,4 @@
+import { imageFormat } from '../image-format'
 import {
   CONTENT_PROBE_BYTES,
   isDicomContent,
@@ -29,13 +30,13 @@ export interface GuardResult {
  * still a PNG. The decision is made on content, by {@link isDicomContent},
  * which is the same test the archive reader applies.
  */
-export async function guardDicomFiles(files: File[]): Promise<GuardResult> {
+export async function guardDicomFiles(files: File[], includeImages = false): Promise<GuardResult> {
   const accepted: File[] = []
   const rejected: RejectedFile[] = []
 
   for (const file of files) {
     const nameReason = nonDicomNameReason(file.name)
-    if (nameReason) {
+    if (nameReason === 'metadata') {
       rejected.push({ name: file.name, reason: nameReason })
       continue
     }
@@ -43,7 +44,8 @@ export async function guardDicomFiles(files: File[]): Promise<GuardResult> {
       rejected.push({ name: file.name, reason: 'empty' })
       continue
     }
-    if (!await isDicom(file)) {
+    const bytes = new Uint8Array(await file.slice(0, CONTENT_PROBE_BYTES).arrayBuffer())
+    if (!(includeImages && imageFormat(bytes)) && !await isDicomContent(bytes)) {
       rejected.push({ name: file.name, reason: 'not-dicom' })
       continue
     }
@@ -51,10 +53,4 @@ export async function guardDicomFiles(files: File[]): Promise<GuardResult> {
   }
 
   return { accepted, rejected }
-}
-
-/** Only the head of the file is read; the pixel data is never touched. */
-async function isDicom(file: File): Promise<boolean> {
-  const head = await file.slice(0, CONTENT_PROBE_BYTES).arrayBuffer()
-  return isDicomContent(new Uint8Array(head))
 }

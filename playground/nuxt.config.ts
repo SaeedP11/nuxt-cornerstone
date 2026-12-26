@@ -1,6 +1,5 @@
 import tailwindcss from '@tailwindcss/vite'
 import Aura from '@primeuix/themes/aura'
-import { messages } from './i18n/messages'
 import { stripIgnoredEnvironmentHooks } from './build/environment-hooks'
 
 export default defineNuxtConfig({
@@ -10,7 +9,7 @@ export default defineNuxtConfig({
   // around Cornerstone actually holds.
   ssr: true,
 
-  devtools: { enabled: true },
+  devtools: { enabled: false },
   css: ['primeicons/primeicons.css', '~/assets/css/main.css'],
   compatibilityDate: '2025-09-19',
 
@@ -51,18 +50,7 @@ export default defineNuxtConfig({
   },
 
   cornerstone: {
-    // Everything here is a default; spelled out as documentation.
-    autoInit: true,
-    renderingEngineId: 'playground-engine',
-    toolGroupId: 'playground-tools',
-
-    // The demo's own strings ride along in the module's catalogue. Extra keys
-    // are allowed, so an app does not need a second i18n library to translate
-    // its chrome — see "Internationalisation" in the README.
-    i18n: {
-      locale: 'en',
-      fallbackLocale: 'en',
-      messages,
-    },
+    viewer: true,
+    i18n: { locale: 'fa', fallbackLocale: 'en' },
   },
 })
