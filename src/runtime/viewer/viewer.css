@@ -303,6 +303,8 @@
     padding-block: 3px;
   }
   .thumbnails :is(canvas, img) {
+    box-sizing: border-box;
+    display: block;
     width: 100%;
     /* Cornerstone sets inline canvas dimensions when it decodes a thumbnail. */
     max-width: 100%;
@@ -322,16 +324,74 @@
     font-weight: 700;
     padding: 21px 10px 12px;
   }
-  .cards {
-    overflow-x: auto;
-    gap: 6px;
-    padding: 10px 5px 0;
-    background: var(--surface);
-    border-top: 1px solid var(--edge);
-    border-radius: 16px 16px 0 0;
-    scrollbar-width: thin;
+  .type-row, .type-picker, .modalities button {
+    box-sizing: border-box;
+    border: 1px solid var(--edge);
   }
-  .cards, .thumbnails {
+  .type-row {
+    margin-inline-end: var(--viewer-actions-space, 0px);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--type-gap);
+    padding: 5px;
+    background: var(--surface);
+    border-radius: 16px;
+  }
+  .cards { display: contents; }
+  .more-types, .type-picker button {
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .more-types span {
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    background: var(--tint);
+  }
+  .type-picker {
+    margin: auto;
+    width: min(94vw, 1040px);
+    max-height: 94dvh;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .type-picker::backdrop { background: rgb(0 0 0 / 45%); }
+  .type-picker header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .type-picker h2 { padding: 0; }
+  .type-picker header button { width: 32px; height: 32px; font-size: 20px; }
+  .type-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, min(100%, var(--type-width)));
+    justify-content: center;
+    gap: var(--type-gap);
+  }
+  .type-grid button:disabled { opacity: .65; }
+  .cards .featured, .type-grid [aria-pressed=true] { position: relative; }
+  .cards .featured::after, .type-grid [aria-pressed=true]::after {
+    content: '✓';
+    position: absolute;
+    inset-inline-start: 5px;
+    top: 5px;
+    background: var(--accent);
+    color: var(--contrast);
+    border-radius: 50%;
+    width: 18px;
+    line-height: 18px;
+    text-align: center;
+  }
+  .thumbnails {
     user-select: none;
     cursor: grab;
   }
@@ -339,15 +399,15 @@
     pointer-events: none;
     opacity: 0.85;
   }
-  .cards.dragging, .thumbnails.dragging,
-  .cards.dragging button, .thumbnails.dragging button {
+  .thumbnails.dragging,
+  .thumbnails.dragging button {
     cursor: grabbing;
   }
-  .cards .sample {
+  :is(.cards, .type-grid) .sample {
     position: relative;
     overflow: hidden;
   }
-  .cards .sample::before {
+  :is(.cards, .type-grid) .sample::before {
     content: '';
     position: absolute;
     top: 50%;
@@ -359,39 +419,55 @@
     background-position: inherit;
     background-size: inherit;
   }
-  .cards .sample.additional::before {
+  :is(.cards, .type-grid) .sample.additional::before {
     background-image: url('./additional-modalities.webp');
   }
-  .cards .sample.specialty::before {
+  :is(.cards, .type-grid) .sample.specialty::before {
     background-image: url('./specialty-modalities.webp');
   }
   .stage > img { width: 100%; height: 100%; object-fit: contain; }
   .cards :is(canvas, img) { max-width: 100%; max-height: 70%; object-fit: contain; background: black; }
-  .cards button {
-    flex: 0 0 112px;
+  :is(.cards button, .type-grid button, .more-types) {
+    min-width: 0;
     border-radius: 12px;
+    color: var(--text);
     height: 92px;
     background: var(--panel);
     font-weight: 600;
     font-size: 10.5px;
     line-height: 14px;
-    padding: 4px 5px;
+    padding: 3px 4px;
     display: flex;
     align-items: center;
     flex-direction: column;
     gap: 6px;
   }
-  .cards button:enabled:hover,
-  .cards .featured {
-    background: var(--tint);
-    box-shadow: 0 0 0 2px var(--accent);
+  .modalities bdi {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .cards :is(canvas, img, .sample),
+  .more-types:hover,
+  .type-grid button:enabled:hover,
+  .cards button:enabled:hover,
+  .modalities button[aria-pressed=true] {
+    background: var(--tint);
+    border-color: var(--accent);
+  }
+  .modalities button[aria-pressed=true] {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .modalities button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  :is(.cards, .type-grid) :is(canvas, img, .sample),
+  .more-types span,
   .cards .pi {
     width: 100%;
     height: 49px;
     flex: none;
-    border-radius: 10px;
+    border-radius: 8px;
   }
   .cards .pi {
     display: grid;
@@ -399,11 +475,12 @@
     background: var(--panel);
   }
   @media (min-width: 1360px) {
-    .cards button {
+    :is(.cards button, .type-grid button, .more-types) {
       height: 112px;
       font-size: 12px;
     }
-    .cards :is(canvas, img, .sample),
+    :is(.cards, .type-grid) :is(canvas, img, .sample),
+    .more-types span,
     .cards .pi {
       height: 68px;
     }
@@ -499,14 +576,12 @@
     .modalities h2 {
       padding: 7px;
     }
-    .cards {
-      padding-top: 4px;
-    }
-    .cards button {
+    :is(.cards button, .type-grid button, .more-types) {
       height: 82px;
       gap: 2px;
     }
-    .cards :is(canvas, img, .sample),
+    :is(.cards, .type-grid) :is(canvas, img, .sample),
+    .more-types span,
     .cards .pi {
       height: 44px;
     }

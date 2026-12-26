@@ -7,6 +7,7 @@ import { Button, Dialog, SelectButton } from 'primevue';
 import type { ViewerPatient } from './patient'
 defineProps<{
   patient?: ViewerPatient;
+  hideSettings?: boolean;
   source: string;
   busy: boolean;
   hasImages: boolean;
@@ -68,7 +69,12 @@ function submit() {
 
 <template>
   <header class="study-header" @click="releaseFocus">
-    <button class="patient" :aria-label="t('app.settings')" @click="settings = true">
+    <component
+      :is="hideSettings ? 'div' : 'button'"
+      v-if="!hideSettings || patient || source"
+      class="patient"
+      v-bind="hideSettings ? {} : { type: 'button', 'aria-label': t('app.settings'), onClick: () => settings = true }"
+    >
       <i class="pi pi-user" />
       <template v-if="patient">
         <strong>{{ patient.name }}</strong>
@@ -77,7 +83,7 @@ function submit() {
         <span v-if="patient.sex">{{ t('app.sex') }}: {{ t(patient.sex === 'male' ? 'app.male' : 'app.female') }}</span>
       </template>
       <strong v-else>{{ source || t('app.settings') }}</strong>
-    </button>
+    </component>
     <button class="action" :disabled="busy" @click="pacs = true"><i class="pi pi-server" />{{ t('app.pacs') }}</button>
     <button class="action" :disabled="busy" @click="picker?.click()"><i class="pi pi-upload" />{{ t('app.upload') }}</button>
     <input ref="picker" hidden multiple type="file" @change="onPick" >
@@ -98,7 +104,7 @@ function submit() {
         <Button type="submit" :disabled="!valid" :label="t('app.load')" />
       </form>
     </Dialog>
-    <Dialog v-model:visible="settings" modal dismissable-mask :header="t('app.settings')">
+    <Dialog v-if="!hideSettings" v-model:visible="settings" modal dismissable-mask :header="t('app.settings')">
       <div class="grid gap-3" @click="releaseFocus">
         <SelectButton
           v-model="locale"

@@ -499,8 +499,9 @@ useViewerShortcuts({
 sourceLabel, busy, progress, progressLabel, progressValue, problemText, rejectedText, openAny,
 openFiles, openZip, openUrls, selectSeries, step, stepSeries, clear, setProblem }`.
 
-The viewer always shows its catalog of image types. Loaded series enable their matching cards.
-Drag either strip to scroll. The horizontal strip also responds to the mouse wheel and hovering near either edge. Reduced-motion mode disables edge scrolling. Catalog illustrations are synthetic and are replaced by actual series thumbnails when loaded.
+The type row fits the viewer width. The selected type appears first, followed by other loaded types.
+More opens the complete catalog. Only loaded types are selectable. Synthetic illustrations give way
+to series thumbnails after loading. The series sidebar supports mouse scrolling.
 The sidebar lists only `modalitySeries`. The built-in viewer opts into `useDicomStudy({ includeImages: true })`
 for browser previews of PNG, JPEG, GIF, WebP, BMP and AVIF files. These are grouped by format and
 shown without DICOM measurement tools. A filename or container does not establish a clinical modality.

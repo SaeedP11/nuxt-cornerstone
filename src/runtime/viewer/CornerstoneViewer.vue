@@ -21,7 +21,7 @@ import ViewerScrubber from './ViewerScrubber.vue';
 import ViewerModalities from './ViewerModalities.vue';
 import ViewerShortcutsDialog from './ViewerShortcutsDialog.vue';
 import type { ViewerPatient } from './patient'
-defineProps<{ patient?: ViewerPatient }>()
+defineProps<{ patient?: ViewerPatient, hideHeaderSettings?: boolean }>()
 const emit = defineEmits<{ patientChange: [id: string | null] }>()
 const study = useDicomStudy({ includeImages: true });
 defineExpose({ openUrls: study.openUrls, openFiles: study.openAny, clear: study.clear })
@@ -205,6 +205,7 @@ useViewerShortcuts(
   <div class="workstation" :dir="isRtl ? 'rtl' : 'ltr'">
     <ViewerHeader
       ref="header"
+      :hide-settings="hideHeaderSettings"
       :patient="patient"
       :source="sourceLabel"
       :busy="busy"
