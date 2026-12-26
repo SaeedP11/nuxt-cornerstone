@@ -1,78 +1,50 @@
 <script setup lang="ts">
+import { tileStyle } from '../utils/demo'
 import type { DicomSeries } from '../../../src/runtime/composables/useDicomFiles'
 
-defineProps<{
+const props = defineProps<{
   series: DicomSeries[]
   activeSeriesUid: string | null
+  imageIds: string[]
+  imageIndex: number
+  demo: boolean
 }>()
+const emit = defineEmits<{ select: [uid: string], scrub: [index: number] }>()
+const { t } = useCornerstoneI18n()
+const report = ref(false)
+const list = ref<HTMLElement>()
+const entries = computed(() => props.series.length
+  ? props.series.map(s => ({ id: s.imageIds[0]!, label: s.label, selected: s.seriesInstanceUid === props.activeSeriesUid }))
+  : props.imageIds.map((id, i) => ({ id, label: `${i + 1} / ${props.imageIds.length}`, selected: i === props.imageIndex })))
 
-const emit = defineEmits<{
-  select: [uid: string]
-}>()
-
-const { t, n, isRtl } = useCornerstoneI18n()
-
-const collapsed = ref(false)
-
-// The chevron points the way the panel will move, which is mirrored in Farsi.
-const toggleIcon = computed(() => {
-  const towardsStart = isRtl.value ? 'pi-angle-right' : 'pi-angle-left'
-  const towardsEnd = isRtl.value ? 'pi-angle-left' : 'pi-angle-right'
-  return `pi ${collapsed.value ? towardsEnd : towardsStart}`
-})
+watch(() => [props.imageIndex, props.activeSeriesUid], () => {
+  list.value?.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
 </script>
 
 <template>
-  <aside
-    class="flex shrink-0 flex-col border-e border-[var(--p-content-border-color)] bg-[var(--p-content-background)]"
-    :class="collapsed ? 'w-12' : 'w-72'"
-  >
-    <div class="flex items-center gap-2 px-2 py-2">
-      <h2
-        v-if="!collapsed"
-        class="ps-1 text-xs font-semibold tracking-wide text-[var(--p-text-muted-color)] uppercase"
-      >
-        {{ t('app.series.heading') }}
-      </h2>
-
-      <div class="flex-1" />
-
-      <Button
-        :icon="toggleIcon"
-        severity="secondary"
-        text
-        rounded
-        size="small"
-        :aria-expanded="!collapsed"
-        :aria-label="collapsed ? t('app.sidebar.expand') : t('app.sidebar.collapse')"
-        @click="collapsed = !collapsed"
-      />
+  <aside class="series-panel">
+    <div class="tabs">
+      <button :aria-pressed="!report" @click="report = false">{{ t('app.series.heading') }}</button>
+      <button :aria-pressed="report" @click="report = true">{{ t('app.report') }}</button>
     </div>
-
-    <!--
-      `label` arrives already formatted and already translated — the module
-      builds it from the series tags — so the list adds only the image count
-      beside it.
-    -->
-    <Listbox
-      v-if="!collapsed"
-      :model-value="activeSeriesUid"
-      :options="series"
-      option-label="label"
-      option-value="seriesInstanceUid"
-      class="min-h-0 flex-1 rounded-none border-0"
-      scroll-height="100%"
-      :pt="{ list: { class: 'p-1' } }"
-      @update:model-value="emit('select', $event)"
-    >
-      <template #option="{ option }">
-        <div class="flex min-w-0 flex-1 items-center gap-2">
-          <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
-          <span class="shrink-0 text-xs text-[var(--p-text-muted-color)] tabular-nums">
-            {{ n(option.imageIds.length) }}
-          </span>
-        </div>
-      </template>
-    </Listbox>
+    <div v-if="report" class="grid gap-3 overflow-auto text-xs">
+      <slot />
+    </div>
+    <template v-else>
+      <button class="scroll" :aria-label="t('app.previous')" @click="list?.scrollBy({ top: -165, behavior: 'smooth' })"><i class="pi pi-chevron-up" /></button>
+      <div ref="list" class="thumbnails" dir="ltr">
+        <button
+          v-for="(entry, i) in entries" :key="entry.id + i"
+          :aria-current="entry.selected" :title="entry.label"
+          @click="series.length ? emit('select', series[i]!.seriesInstanceUid) : emit('scrub', i)"
+        >
+          <span v-if="demo" class="atlas" :style="tileStyle(demoTiles[i]!)" />
+          <ViewerThumbnail v-else :image-id="entry.id" />
+          <span class="block truncate">{{ entry.label }}</span>
+        </button>
+      </div>
+      <button class="scroll" :aria-label="t('app.next')" @click="list?.scrollBy({ top: 165, behavior: 'smooth' })"><i class="pi pi-chevron-down" /></button>
+    </template>
   </aside>
 </template>

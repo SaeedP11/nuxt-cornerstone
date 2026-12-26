@@ -29,8 +29,10 @@ export const TOOLS: ToolSpec[] = [
   { className: 'WindowLevelTool', key: 'app.tool.windowLevel', icon: 'pi pi-sun', shortcut: 'w' },
   { className: 'PanTool', key: 'app.tool.pan', icon: 'pi pi-arrows-alt', shortcut: 'p' },
   { className: 'ZoomTool', key: 'app.tool.zoom', icon: 'pi pi-search', shortcut: 'z' },
+  { className: 'AngleTool', key: 'app.angle', icon: 'angle', shortcut: 'a' },
+  { className: 'ArrowAnnotateTool', key: 'app.mark', icon: 'text', shortcut: 't' },
   { className: 'LengthTool', key: 'app.tool.length', icon: 'pi pi-minus', shortcut: 'm' },
   { className: 'RectangleROITool', key: 'app.tool.rectangle', icon: 'pi pi-stop', shortcut: 'b' },
   { className: 'EllipticalROITool', key: 'app.tool.ellipse', icon: 'pi pi-circle', shortcut: 'e' },
-  { className: 'ProbeTool', key: 'app.tool.probe', icon: 'pi pi-map-marker', shortcut: 't' },
+  { className: 'ProbeTool', key: 'app.tool.probe', icon: 'pi pi-map-marker', shortcut: 'v' },
 ]

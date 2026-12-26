@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const props = defineProps<{
   activeTool: string
+  comparing: boolean
+  sidebar: boolean
   /** Measurements the reader has selected, on any image. */
   selectedMeasurements: number
   /** Measurements on the image on screen. */
@@ -12,22 +14,22 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:activeTool': [className: string]
   'resetCamera': []
+  'fullscreen': []
+  'compare': []
+  'layout': []
   'deleteSelected': []
   'deleteSlice': []
   'deleteAll': []
 }>()
 
-const { t, isRtl } = useCornerstoneI18n()
+const { t } = useCornerstoneI18n()
 
-// The tooltip hangs off the side the rail is not on, which swaps with the
-// reading direction along with the rail itself.
-const tooltipSide = computed(() => (isRtl.value ? 'left' : 'right'))
+const tooltipSide = 'bottom'
+const primary = ['WindowLevelTool', 'PanTool', 'ZoomTool', 'RectangleROITool', 'ArrowAnnotateTool', 'AngleTool', 'LengthTool']
+  .map(name => TOOLS.find(tool => tool.className === name)!)
+const extra = TOOLS.filter(tool => !primary.includes(tool))
+const menu = ref(false)
 
-/**
- * The tooltip is where a shortcut is discovered, so it carries the key. The
- * key itself is a Latin character on the keyboard rather than prose, so it is
- * not translated.
- */
 function tooltipFor(tool: ToolSpec): string {
   return `${t(tool.key)} (${tool.shortcut.toUpperCase()})`
 }
@@ -65,35 +67,47 @@ function confirmAll() {
 </script>
 
 <template>
-  <nav
-    class="flex w-14 shrink-0 flex-col items-center gap-1 border-e border-[var(--p-content-border-color)] bg-[var(--p-content-background)] py-3"
-    :aria-label="t('app.tools.heading')"
-    @click="releaseFocus"
-  >
-    <Button
-      v-for="tool in TOOLS"
+  <nav class="tool-row" :aria-label="t('app.tools.heading')" @click="releaseFocus">
+    <button @click="emit('fullscreen')">
+      <i class="pi pi-arrow-up-right-and-arrow-down-left-from-center" />{{ t('app.full') }}
+    </button>
+    <button @click="emit('resetCamera')">
+      <i class="pi pi-replay" />{{ t('app.reset') }}
+    </button>
+    <button
+      v-for="tool in primary"
       :key="tool.className"
-      v-tooltip="{ value: tooltipFor(tool), position: tooltipSide }"
-      :icon="tool.icon"
-      :severity="tool.className === activeTool ? 'primary' : 'secondary'"
-      :text="tool.className !== activeTool"
-      rounded
-      :aria-label="t(tool.key)"
-      :aria-pressed="tool.className === activeTool"
+      :title="tooltipFor(tool)"
+      :aria-pressed="activeTool === tool.className"
       @click="emit('update:activeTool', tool.className)"
-    />
+    >
+      <i v-if="tool.icon === 'pi pi-sun' || tool.icon === 'pi pi-search'" :class="tool.icon" />
+      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+        <path v-if="tool.icon === 'angle'" d="M3 21 9 2l2 9 10 10H3 M7 12q5 1 7 9" />
+        <path v-else-if="tool.icon === 'text'" d="M4 6V3h16v3 M12 3v18m-4 0h8" />
+        <path v-else-if="tool.className === 'LengthTool'" d="m2 16 14-14 6 6L8 22z M6 12l3 3m0-6 2 2m1-5 3 3" />
+        <rect v-else-if="tool.className === 'RectangleROITool'" x="2" y="2" width="20" height="20" rx="3" stroke-dasharray="3 2" />
+        <path v-else-if="tool.className === 'PanTool'" d="M6 13V6a1.6 1.6 0 0 1 3.2 0v5-8a1.6 1.6 0 0 1 3.2 0v8-6a1.6 1.6 0 0 1 3.2 0v6-4a1.6 1.6 0 0 1 3.2 0v8a7 7 0 0 1-12 5l-5-7q0-3 3-1l2 2" />
+      </svg>
+      {{ tool.className === 'RectangleROITool' ? 'ROI' : t(tool.key) }}
+    </button>
+    <button class="wide" :aria-pressed="comparing" @click="emit('compare')">
+      <i class="pi pi-pause" />{{ t('app.compare') }}
+    </button>
+    <button class="wide" @click="menu = true">
+      <i class="pi pi-th-large" />{{ t('app.layout') }}
+    </button>
+    <Dialog v-model:visible="menu" modal dismissable-mask :header="t('app.layout')">
+      <div class="grid gap-3">
+        <Button :label="sidebar ? t('app.sidebar.collapse') : t('app.sidebar.expand')" @click="menu = false; emit('layout')" />
+        <Button
+          v-for="tool in extra" :key="tool.className" :label="tooltipFor(tool)"
+          :icon="tool.icon" severity="secondary" @click="menu = false; emit('update:activeTool', tool.className)"
+        />
+      </div>
+    </Dialog>
 
-    <div class="flex-1" />
-
-    <!--
-      The delete buttons appear only once there is something to delete, rather
-      than sitting there disabled: a control that is never available on an
-      untouched study is noise on the rail.
-    -->
     <template v-if="totalMeasurements > 0">
-      <!-- Tailwind v4 puts the important modifier at the end: `my-1!`, not `!my-1`. -->
-      <Divider class="my-1!" />
-
       <Button
         v-if="canDeleteSelected"
         v-tooltip="{
@@ -150,18 +164,6 @@ function confirmAll() {
         @click="confirming = true"
       />
     </template>
-
-    <Divider class="my-1!" />
-
-    <Button
-      v-tooltip="{ value: `${t('app.resetCamera')} (R)`, position: tooltipSide }"
-      icon="pi pi-refresh"
-      severity="secondary"
-      text
-      rounded
-      :aria-label="t('app.resetCamera')"
-      @click="emit('resetCamera')"
-    />
 
     <Dialog
       v-model:visible="confirming"
